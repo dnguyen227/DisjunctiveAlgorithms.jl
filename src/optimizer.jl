@@ -166,9 +166,8 @@ combinations come from the master's solution pool when the
 `mip_solver` exposes one through `MOI.ResultCount` (Gurobi with
 `PoolSolutions`), as many as it holds up to this size, and otherwise
 from re-solving the master behind a no-good cut per combination
-already taken. All of them go through
-`_solve_nlps`, one stacked NLP under [`StackedSubproblems`](@ref), and
-every result adds its cuts before the next master solve.
+already taken. Every result adds its cuts before the next master
+solve.
 """
 struct MultiGenerationSize <: AbstractAlgorithmAttribute end
 _default(::MultiGenerationSize) = 1
@@ -567,7 +566,7 @@ struct MasterSolveCount <: MOI.AbstractModelAttribute end
     NLPSolveCount() <: MOI.AbstractModelAttribute -> Int
 
 Indicator combinations evaluated by NLP subproblems in the last
-`optimize!`; a stacked batch of `k` counts `k`.
+`optimize!`.
 """
 struct NLPSolveCount <: MOI.AbstractModelAttribute end
 
@@ -591,7 +590,7 @@ struct MasterSolveTime <: MOI.AbstractModelAttribute end
     NLPSolveTime() <: MOI.AbstractModelAttribute -> Float64
 
 Seconds spent inside NLP subproblem solves in the last `optimize!`,
-feasibility restoration and stacked batches included.
+feasibility restoration included.
 """
 struct NLPSolveTime <: MOI.AbstractModelAttribute end
 
