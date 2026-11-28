@@ -161,10 +161,10 @@ disjunct row as a global row gated by its indicator binary (e.g.
 struct ExaModelSubproblems end
 
 ################################################################################
-#                        BATCHED SUBPROBLEMS
+#                        STACKED SUBPROBLEMS
 ################################################################################
 """
-    BatchedSubproblems()
+    StackedSubproblems()
 
 `SubproblemMethod` value that solves a vector of indicator combinations
 as one block-diagonal NLP through the `nlp_solver`: each combination
@@ -177,29 +177,29 @@ one. A batch whose joint solve fails (one infeasible copy makes the
 whole stack infeasible) falls back to the sequential path copy by copy,
 so the results match the default method exactly.
 """
-struct BatchedSubproblems end
+struct StackedSubproblems end
 
 # the sequential subproblem is the fallback for failed batches
-struct _BatchedSubproblem
+struct _StackedSubproblem
     sequential::_Subproblem
 end
 
-_check_nlp_support(::BatchedSubproblems, model::Optimizer, problem::_Problem) =
+_check_nlp_support(::StackedSubproblems, model::Optimizer, problem::_Problem) =
     _check_nlp_support(nothing, model, problem)
 
 function _build_subproblem(
-    ::BatchedSubproblems,
+    ::StackedSubproblems,
     model::Optimizer,
     problem::_Problem
     )
-    return _BatchedSubproblem(_build_subproblem(nothing, model, problem))
+    return _StackedSubproblem(_build_subproblem(nothing, model, problem))
 end
 
 function _solve_nlp(
-    method::BatchedSubproblems,
+    method::StackedSubproblems,
     model::Optimizer,
     problem::_Problem,
-    sub::_BatchedSubproblem,
+    sub::_StackedSubproblem,
     combination::AbstractDict,
     warm_start;
     time_limit::Float64 = Inf
@@ -277,10 +277,10 @@ end
 # ones. Sequential solves remain only for a stack that fails on its
 # own account.
 function _solve_nlps(
-    ::BatchedSubproblems,
+    ::StackedSubproblems,
     model::Optimizer,
     problem::_Problem,
-    sub::_BatchedSubproblem,
+    sub::_StackedSubproblem,
     combinations::AbstractVector,
     warm_start;
     time_limit::Float64 = Inf

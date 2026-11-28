@@ -73,7 +73,7 @@ end
 # min x + y over [x >= 3] v [x <= 1] and [y >= x^2 + 1] v [y >= exp(x)]
 # with 0 <= x <= 4, 0 <= y <= 10: optimum 1 at (0, 1); the combination
 # (x >= 3, y >= exp(x)) is infeasible because exp(3) > 10.
-function _batched_test_model(attrs::Pair...)
+function _stacked_test_model(attrs::Pair...)
     model = Model(_loa_optimizer(attrs...))
     set_silent(model)
     @variable(model, 0 <= x <= 4)
@@ -92,7 +92,7 @@ end
 # exactly-one rows and the propositional rows; a row mixing continuous
 # variables stays out, and LOA still reaches the optimum from it.
 function test_set_cover_model()
-    model, x, y = _batched_test_model()
+    model, x, y = _stacked_test_model()
     z, w = model[:z], model[:w]
     @constraint(model, z[1] + w[1] >= 1)
     @constraint(model, x + z[1] <= 10)
@@ -134,9 +134,9 @@ function _all_combinations(problem::DA._Problem)
     end
 end
 
-function test_batched_subproblems_loa()
-    model, x, y = _batched_test_model(
-        DA.SubproblemMethod() => DA.BatchedSubproblems())
+function test_stacked_subproblems_loa()
+    model, x, y = _stacked_test_model(
+        DA.SubproblemMethod() => DA.StackedSubproblems())
     optimize!(model)
     @test termination_status(model) == MOI.LOCALLY_SOLVED
     @test objective_value(model) ≈ 1.0 atol = 1e-4
@@ -146,21 +146,20 @@ end
 
 # The stacked solve must reproduce the sequential results, and a batch
 # with an infeasible copy must fall back to them exactly.
-function test_batched_matches_sequential()
-    model, _, _ = _batched_test_model()
+function test_stacked_matches_sequential()
+    model, _, _ = _stacked_test_model()
     optimize!(model)
     optimizer = unsafe_backend(model)
     problem = DA._build_problem(optimizer)
-    batched = DA.BatchedSubproblems()
-    sub = DA._build_subproblem(batched, optimizer, problem)
+    method = DA.StackedSubproblems()
+    sub = DA._build_subproblem(method, optimizer, problem)
     combinations = _all_combinations(problem)
     @test length(combinations) == 4
     sequential = DA._solve_nlps(nothing, optimizer, problem, sub.sequential,
         combinations, nothing)
     @test count(r -> r.feasible, sequential) == 3
     feasible = [c for (c, r) in zip(combinations, sequential) if r.feasible]
-    stacked = DA._solve_nlps(batched, optimizer, problem, sub, feasible,
-        nothing)
+    stacked = DA._solve_nlps(method, optimizer, problem, sub, feasible, nothing)
     expected = [r for r in sequential if r.feasible]
     @test all(r.feasible for r in stacked)
     @test all(r.status == MOI.LOCALLY_SOLVED for r in stacked)
@@ -173,7 +172,7 @@ function test_batched_matches_sequential()
     end
     # the stacked feasibility pass classifies the copies and gives the
     # infeasible one a restoration point instead of dropping it
-    mixed = DA._solve_nlps(batched, optimizer, problem, sub, combinations,
+    mixed = DA._solve_nlps(method, optimizer, problem, sub, combinations,
         nothing)
     for (r, e) in zip(mixed, sequential)
         @test r.feasible == e.feasible
@@ -261,7 +260,7 @@ end
 # Each penalized slack only adds its own coefficient to the master's
 # objective; the solver's objective stays equal to `oa_objective`.
 function test_penalized_slack_objective()
-    model, _, _ = _batched_test_model()
+    model, _, _ = _stacked_test_model()
     optimize!(model)
     optimizer = unsafe_backend(model)
     problem = DA._build_problem(optimizer)
@@ -283,7 +282,7 @@ end
 # (HiGHS has no solution pool); same optimum, fewer master solves than
 # NLP solves.
 function test_multi_generation_cuts()
-    model, x, y = _batched_test_model(DA.MultiGenerationSize() => 2)
+    model, x, y = _stacked_test_model(DA.MultiGenerationSize() => 2)
     optimize!(model)
     @test termination_status(model) == MOI.LOCALLY_SOLVED
     @test objective_value(model) ≈ 1.0 atol = 1e-4
@@ -299,8 +298,8 @@ function test_multi_generation_cuts()
     nlp_time = MOI.get(model, DA.NLPSolveTime())
     @test master_time > 0 && nlp_time > 0
     @test master_time + nlp_time <= MOI.get(model, MOI.SolveTimeSec())
-    stacked, _, _ = _batched_test_model(DA.MultiGenerationSize() => 2,
-        DA.SubproblemMethod() => DA.BatchedSubproblems())
+    stacked, _, _ = _stacked_test_model(DA.MultiGenerationSize() => 2,
+        DA.SubproblemMethod() => DA.StackedSubproblems())
     optimize!(stacked)
     @test objective_value(stacked) ≈ 1.0 atol = 1e-4
     @test_throws ErrorException MOI.set(DA.LOA(), DA.MultiGenerationSize(), 0)
@@ -314,14 +313,14 @@ function test_combination_sources()
     for source in (DA.Neighborhood(), DA.Neighborhood(around = :incumbent),
             DA.LPRounding(seed = 1), DA.RandomCombinations(seed = 1),
             DA.CutoffResolve(tolerance = 0.5))
-        model, x, y = _batched_test_model(DA.MultiGenerationSize() => 3,
+        model, x, y = _stacked_test_model(DA.MultiGenerationSize() => 3,
             DA.CombinationSource() => source)
         optimize!(model)
         @test termination_status(model) == MOI.LOCALLY_SOLVED
         @test objective_value(model) ≈ 1.0 atol = 1e-4
         @test value(x) ≈ 0.0 atol = 1e-4
     end
-    model, _, _ = _batched_test_model()
+    model, _, _ = _stacked_test_model()
     optimize!(model)
     optimizer = unsafe_backend(model)
     problem = DA._build_problem(optimizer)
@@ -1389,8 +1388,8 @@ end
     test_nested_disjunction()
     test_nested_disjunction_vacuous()
     test_quadratic_row_shapes()
-    test_batched_subproblems_loa()
-    test_batched_matches_sequential()
+    test_stacked_subproblems_loa()
+    test_stacked_matches_sequential()
     test_exa_model_subproblems()
     test_exa_model_subproblems_errors()
     test_multi_generation_cuts()

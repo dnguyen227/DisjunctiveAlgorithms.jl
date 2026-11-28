@@ -167,7 +167,7 @@ combinations come from the master's solution pool when the
 `PoolSolutions`), as many as it holds up to this size, and otherwise
 from re-solving the master behind a no-good cut per combination
 already taken. All of them go through
-`_solve_nlps`, one stacked NLP under [`BatchedSubproblems`](@ref), and
+`_solve_nlps`, one stacked NLP under [`StackedSubproblems`](@ref), and
 every result adds its cuts before the next master solve.
 """
 struct MultiGenerationSize <: AbstractAlgorithmAttribute end
