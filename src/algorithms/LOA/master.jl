@@ -163,7 +163,7 @@ function _add_gated_rows(
         MOI.ACTIVATE_ON_ZERO
     binary = variable_map[disjunct.binary]
     activation = _map_to(variable_map, disjunct.activation)
-    M = Float64(MOI.get(model, M_Value()))
+    M = MOI.get(model, M_Value())
     # M * (1 - activation) moved left, as in the disjunct OA cuts
     M_relaxation = MOI.Utilities.operate(-, Float64,
         MOI.Utilities.operate(*, Float64, M, activation), M)
@@ -197,8 +197,8 @@ function _add_penalized_slack(
     cut_slack = MOI.add_variable(master.model)
     MOI.add_constraint(master.model, cut_slack, MOI.GreaterThan(0.0))
     MOI.add_constraint(master.model, cut_slack,
-        MOI.LessThan(Float64(MOI.get(model, MaxSlack()))))
-    penalty = penalty_sign * Float64(MOI.get(model, OASlack()))
+        MOI.LessThan(MOI.get(model, MaxSlack())))
+    penalty = penalty_sign * MOI.get(model, OASlack())
     # set only this slack's coefficient; cuts are only added while the
     # OA objective is the master's (set covering restores it first)
     push!(master.oa_objective.terms, MOI.ScalarAffineTerm(penalty, cut_slack))

@@ -277,7 +277,7 @@ function _optimize!(algorithm::LOA, model::Optimizer)
     sense = problem.sense
     overall_time_limit = t_start + something(model.time_limit_sec, Inf)
     loop_time_limit = min(overall_time_limit,
-        t_start + Float64(MOI.get(algorithm, IterationTimeLimit())))
+        t_start + MOI.get(algorithm, IterationTimeLimit()))
 
     best_objective = _worst_objective(sense)
     incumbent_result = nothing
@@ -371,11 +371,11 @@ function _optimize!(algorithm::LOA, model::Optimizer)
                 gap = _gap(sense, best_objective, master_bound)
                 total_slack = abs(MOI.get(master.model,
                     MOI.ObjectiveValue()) - master_bound) /
-                    Float64(MOI.get(algorithm, OASlack()))
-                tol = Float64(MOI.get(algorithm, ConvergenceTolerance())) *
+                    MOI.get(algorithm, OASlack())
+                tol = MOI.get(algorithm, ConvergenceTolerance()) *
                     max(abs(best_objective), 1.0)
-                if gap <= tol && total_slack <=
-                        Float64(MOI.get(algorithm, SlackTolerance()))
+                if gap <= tol &&
+                        total_slack <= MOI.get(algorithm, SlackTolerance())
                     converged = true
                     break
                 end

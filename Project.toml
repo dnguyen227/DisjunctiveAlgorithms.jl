@@ -16,7 +16,7 @@ DisjunctiveAlgorithmsExaModelsExt = "ExaModels"
 
 [compat]
 DisjunctiveProgramming = "0.7"
-ExaModels = "0.12.2"
+ExaModels = "0.12.2, 0.13, 0.14, 0.15"
 MathOptInterface = "1"
 julia = "1.10"
 

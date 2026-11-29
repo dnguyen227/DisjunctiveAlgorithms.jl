@@ -186,7 +186,7 @@ function _add_disjunct_oa_cut(
     set::MOI.AbstractScalarSet,
     sign::Int
     )
-    M = Float64(MOI.get(model, M_Value()))
+    M = MOI.get(model, M_Value())
     activation = _map_to(master.variable_map, disjunct.activation)
     # M * (1 - activation) moved left: term - slack + M * activation - M
     gate = MOI.Utilities.operate(-, Float64,

@@ -68,7 +68,7 @@ function DA._build_subproblem(
     optimality = _exa_copy(source.model, source.variable_map, problem,
         wrapper.backend)
     feasibility = nothing
-    if Bool(MOI.get(model, DA.UseNLPF()))
+    if MOI.get(model, DA.UseNLPF())
         # the NLPF's slacked rows at an all-false combination; the binary
         # fixes are rewritten per combination as on the NLP
         nlp = MOI.Utilities.UniversalFallback(MOI.Utilities.Model{Float64}())
@@ -90,7 +90,7 @@ function _solve_copy(sub::_ExaSubproblem, exa_copy::_ExaCopy, combination,
     start = copy(exa_copy.start)
     if warm_start !== nothing
         for (vi, value) in warm_start
-            haskey(exa_copy.column, vi) && (start[exa_copy.column[vi]] = value)
+            start[exa_copy.column[vi]] = value
         end
     end
     for (binary, value) in combination

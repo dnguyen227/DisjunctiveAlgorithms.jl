@@ -119,7 +119,7 @@ function _solve_nlp(
             objective = MOI.get(sub.model, MOI.ObjectiveValue()),
             feasible = true, status = status)
     end
-    if Bool(MOI.get(model, UseNLPF()))
+    if MOI.get(model, UseNLPF())
         result = _solve_nlpf(model, problem, combination, warm_start;
             time_limit = time_limit)
         result === nothing || return (; result..., status = status)
@@ -156,6 +156,12 @@ the start point on them and calls the optimizer's solver directly. The
 models' rows never change, so every disjunct must be empty: write each
 disjunct row as a global row gated by its indicator binary (e.g.
 `g(x) - M (1 - z) <= 0`).
+
+The binaries are pinned as fixed variables, so on the GPU pass
+`fixed_variable_treatment = MadNLP.MakeParameter` to the optimizer;
+MadNLP's default there relaxes their bounds and is much slower. The
+solver is called without DA's remaining time, so `MOI.TimeLimitSec` is
+only checked between NLP solves.
 """
 struct ExaModelSubproblems end
 
