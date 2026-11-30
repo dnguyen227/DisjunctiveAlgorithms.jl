@@ -14,21 +14,39 @@ struct _Subproblem
     rows::Vector{MOI.ConstraintIndex}
 end
 
+# A column for a problem variable, or a parameter at `value`
+_add_nlp_variable(nlp::MOI.ModelLike, ::Nothing) = MOI.add_variable(nlp)
+function _add_nlp_variable(nlp::MOI.ModelLike, value::Float64)
+    return first(MOI.add_constrained_variable(nlp, MOI.Parameter(value)))
+end
+
 # One copy of the variables, bounds, binary fixes (at 0 until a
 # combination is set), and global rows; disjunct rows depend on the
-# combination and are the caller's.
-function _add_copy(nlp::MOI.ModelLike, model::Optimizer, problem::_Problem)
-    variable_map = Dict{MOI.VariableIndex, MOI.VariableIndex}(
-        vi => MOI.add_variable(nlp) for vi in problem.variables)
+# combination and are the caller's. With `binaries_as_parameters` the
+# binaries are parameters at 0 and carry no fixes.
+function _add_copy(
+    nlp::MOI.ModelLike,
+    model::Optimizer,
+    problem::_Problem;
+    binaries_as_parameters::Bool = false
+    )
     indicators = Set(problem.binaries)
+    variable_map = Dict{MOI.VariableIndex, MOI.VariableIndex}(
+        vi => _add_nlp_variable(nlp,
+            binaries_as_parameters && vi in indicators ? 0.0 : nothing)
+        for vi in problem.variables)
     for ci in problem.variable_cis
         vi = MOI.get(model.cache, MOI.ConstraintFunction(), ci)
         vi in indicators && continue
         MOI.add_constraint(nlp, variable_map[vi],
             MOI.get(model.cache, MOI.ConstraintSet(), ci))
     end
-    fixes = Dict(binary => MOI.add_constraint(nlp, variable_map[binary],
-        MOI.EqualTo(0.0)) for binary in problem.binaries)
+    fixes = Dict{MOI.VariableIndex,
+        MOI.ConstraintIndex{MOI.VariableIndex, MOI.EqualTo{Float64}}}()
+    binaries_as_parameters || for binary in problem.binaries
+        fixes[binary] = MOI.add_constraint(nlp, variable_map[binary],
+            MOI.EqualTo(0.0))
+    end
     for ci in problem.linear_cis
         func = MOI.get(model.cache, MOI.ConstraintFunction(), ci)
         MOI.add_constraint(nlp, _map_to(variable_map, func),
@@ -148,20 +166,16 @@ end
 """
     ExaModelSubproblems()
 
-`SubproblemMethod` value for an `nlp_solver` that is an
-`ExaModels.Optimizer` (needs `using ExaModels`). The NLP, and with
-[`UseNLPF`](@ref) its feasibility NLP, are each built as one ExaModel
-once; each combination only rewrites the indicator binaries' bounds and
-the start point on them and calls the optimizer's solver directly. The
-models' rows never change, so every disjunct must be empty: write each
-disjunct row as a global row gated by its indicator binary (e.g.
+`SubproblemMethod` value for an `nlp_solver` that is
+`ExaModels.Optimizer(MadNLP.madnlp, ...)` (needs `using ExaModels,
+MadNLP`). The NLP, and with [`UseNLPF`](@ref) its feasibility NLP, are
+each built once as an ExaModel with the indicator binaries as
+parameters, together with one MadNLP solver. Each combination only sets
+the binaries' parameter values and the start point, and restarts that
+solver with the remaining time as its `max_wall_time`. The models' rows
+never change, so every disjunct must be empty: write each disjunct row
+as a global row gated by its indicator binary (e.g.
 `g(x) - M (1 - z) <= 0`).
-
-The binaries are pinned as fixed variables, so on the GPU pass
-`fixed_variable_treatment = MadNLP.MakeParameter` to the optimizer;
-MadNLP's default there relaxes their bounds and is much slower. The
-solver is called without DA's remaining time, so `MOI.TimeLimitSec` is
-only checked between NLP solves.
 """
 struct ExaModelSubproblems end
 
@@ -188,15 +202,21 @@ end
 # row (bounds stay exact) and is minimized. Its solution is a
 # linearization site for an infeasible combination.
 # One slacked copy at a combination: bounds and binary fixes exact,
-# every row relaxed by the copy's nonnegative `u`.
+# every row relaxed by the copy's nonnegative `u`. With
+# `binaries_as_parameters` the binaries are parameters at the
+# combination's values instead of fixed variables.
 function _add_slacked_copy(
     nlp::MOI.ModelLike,
     model::Optimizer,
     problem::_Problem,
-    combination::AbstractDict
+    combination::AbstractDict;
+    binaries_as_parameters::Bool = false
     )
     variable_map = Dict{MOI.VariableIndex, MOI.VariableIndex}(
-        vi => MOI.add_variable(nlp) for vi in problem.variables)
+        vi => _add_nlp_variable(nlp,
+            binaries_as_parameters && haskey(combination, vi) ?
+                (combination[vi] ? 1.0 : 0.0) : nothing)
+        for vi in problem.variables)
     u = MOI.add_variable(nlp)
     MOI.add_constraint(nlp, u, MOI.GreaterThan(0.0))
     for ci in problem.variable_cis
@@ -205,7 +225,7 @@ function _add_slacked_copy(
         MOI.add_constraint(nlp, variable_map[vi],
             MOI.get(model.cache, MOI.ConstraintSet(), ci))
     end
-    for (binary, value) in combination
+    binaries_as_parameters || for (binary, value) in combination
         MOI.add_constraint(nlp, variable_map[binary],
             MOI.EqualTo(value ? 1.0 : 0.0))
     end

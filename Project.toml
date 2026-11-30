@@ -10,13 +10,15 @@ Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 
 [weakdeps]
 ExaModels = "1037b233-b668-4ce9-9b63-f9f681f55dd2"
+MadNLP = "2621e9c9-9eb4-46b1-8089-e8c72242dfb6"
 
 [extensions]
-DisjunctiveAlgorithmsExaModelsExt = "ExaModels"
+DisjunctiveAlgorithmsExaModelsExt = ["ExaModels", "MadNLP"]
 
 [compat]
 DisjunctiveProgramming = "0.7"
 ExaModels = "0.12.2, 0.13, 0.14, 0.15"
+MadNLP = "0.10.3, 0.11"
 MathOptInterface = "1"
 julia = "1.10"
 

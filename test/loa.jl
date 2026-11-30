@@ -192,8 +192,8 @@ function test_exa_model_subproblems()
     end
 end
 
-# Rows inside a disjunct, or an nlp_solver that is not an
-# ExaModels.Optimizer, are refused before the loop
+# Rows inside a disjunct, or an nlp_solver that is not
+# ExaModels.Optimizer(MadNLP.madnlp), are refused before the loop
 function test_exa_model_subproblems_errors()
     method = DA.SubproblemMethod() => DA.ExaModelSubproblems()
     model = Model(optimizer_with_attributes(
@@ -207,6 +207,41 @@ function test_exa_model_subproblems_errors()
     @test_throws ErrorException optimize!(model)
     model, _, _ = _gated_test_model(Ipopt.Optimizer, method)
     @test_throws ErrorException optimize!(model)
+    other_solver = () -> ExaModels.Optimizer(
+        (nlp; options...) -> MadNLP.madnlp(nlp; options...))
+    model, _, _ = _gated_test_model(other_solver, method)
+    @test_throws ErrorException optimize!(model)
+end
+
+# The kept solver's results do not depend on the order of the
+# combinations, and the remaining time bounds each solve
+function test_exa_model_subproblems_restart()
+    method = DA.ExaModelSubproblems()
+    model, _, _ = _gated_test_model(_exa_nlp_solver,
+        DA.SubproblemMethod() => method)
+    optimize!(model)
+    optimizer = unsafe_backend(model)
+    problem = DA._build_problem(optimizer)
+    sub = DA._build_subproblem(method, optimizer, problem)
+    combinations = _all_combinations(problem)
+    forward = DA._solve_nlps(method, optimizer, problem, sub, combinations,
+        nothing)
+    backward = reverse(DA._solve_nlps(method, optimizer, problem, sub,
+        reverse(combinations), nothing))
+    for (f, b) in zip(forward, backward)
+        @test f.status == b.status
+        @test f.feasible == b.feasible
+        f.feasible && @test f.objective == b.objective
+    end
+    solved = forward[findfirst(r -> r.feasible, forward)]
+    timed_out = DA._solve_nlp(method, optimizer, problem, sub,
+        solved.combination, nothing; time_limit = time() - 1.0)
+    @test !timed_out.feasible
+    @test timed_out.status != MOI.LOCALLY_SOLVED
+    again = DA._solve_nlp(method, optimizer, problem, sub,
+        solved.combination, nothing)
+    @test again.feasible
+    @test again.objective == solved.objective
 end
 
 # Each penalized slack only adds its own coefficient to the master's
@@ -1338,6 +1373,7 @@ end
     test_quadratic_row_shapes()
     test_exa_model_subproblems()
     test_exa_model_subproblems_errors()
+    test_exa_model_subproblems_restart()
     test_multi_generation_cuts()
     test_combination_sources()
     test_quadratic_objective()
