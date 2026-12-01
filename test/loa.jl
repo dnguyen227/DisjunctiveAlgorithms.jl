@@ -192,8 +192,8 @@ function test_exa_model_subproblems()
     end
 end
 
-# Rows inside a disjunct, or an nlp_solver that is not
-# ExaModels.Optimizer(MadNLP.madnlp), are refused before the loop
+# Rows inside a disjunct, or an nlp_solver that is not an
+# ExaModels.Optimizer, are refused before the loop
 function test_exa_model_subproblems_errors()
     method = DA.SubproblemMethod() => DA.ExaModelSubproblems()
     model = Model(optimizer_with_attributes(
@@ -207,10 +207,45 @@ function test_exa_model_subproblems_errors()
     @test_throws ErrorException optimize!(model)
     model, _, _ = _gated_test_model(Ipopt.Optimizer, method)
     @test_throws ErrorException optimize!(model)
-    other_solver = () -> ExaModels.Optimizer(
-        (nlp; options...) -> MadNLP.madnlp(nlp; options...))
-    model, _, _ = _gated_test_model(other_solver, method)
-    @test_throws ErrorException optimize!(model)
+end
+
+# Any solver function works: one that is not `MadNLP.madnlp` itself is
+# called afresh per combination, with the results of the default method;
+# `MadNLP.madnlp` gets a kept MadNLP solver
+function test_exa_model_subproblems_any_solver()
+    method = DA.ExaModelSubproblems()
+    wrapped_madnlp = () -> ExaModels.Optimizer(
+        (nlp; options...) -> MadNLP.madnlp(nlp; options...);
+        print_level = MadNLP.ERROR)
+    model, x, y = _gated_test_model(wrapped_madnlp,
+        DA.SubproblemMethod() => method)
+    optimize!(model)
+    @test termination_status(model) == MOI.LOCALLY_SOLVED
+    @test objective_value(model) ≈ 1.0 atol = 1e-4
+    optimizer = unsafe_backend(model)
+    problem = DA._build_problem(optimizer)
+    sub = DA._build_subproblem(method, optimizer, problem)
+    @test sub.madnlp === nothing
+    @test sub.optimality.madnlp_solver === nothing
+    reference = DA._build_subproblem(nothing, optimizer, problem)
+    combinations = _all_combinations(problem)
+    results = DA._solve_nlps(method, optimizer, problem, sub, combinations,
+        nothing)
+    expected = DA._solve_nlps(nothing, optimizer, problem, reference,
+        combinations, nothing)
+    for (r, e) in zip(results, expected)
+        @test r.feasible == e.feasible
+        @test r.status == e.status
+        r.feasible && @test r.objective ≈ e.objective atol = 1e-5
+    end
+    model, _, _ = _gated_test_model(_exa_nlp_solver,
+        DA.SubproblemMethod() => method)
+    optimize!(model)
+    optimizer = unsafe_backend(model)
+    sub = DA._build_subproblem(method, optimizer,
+        DA._build_problem(optimizer))
+    @test sub.madnlp === MadNLP
+    @test sub.optimality.madnlp_solver isa MadNLP.MadNLPSolver
 end
 
 # The kept solver's results do not depend on the order of the
@@ -1373,6 +1408,7 @@ end
     test_quadratic_row_shapes()
     test_exa_model_subproblems()
     test_exa_model_subproblems_errors()
+    test_exa_model_subproblems_any_solver()
     test_exa_model_subproblems_restart()
     test_multi_generation_cuts()
     test_combination_sources()

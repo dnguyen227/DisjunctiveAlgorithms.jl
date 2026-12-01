@@ -166,15 +166,17 @@ end
 """
     ExaModelSubproblems()
 
-`SubproblemMethod` value for an `nlp_solver` that is
-`ExaModels.Optimizer(MadNLP.madnlp, ...)` (needs `using ExaModels,
-MadNLP`). The NLP, and with [`UseNLPF`](@ref) its feasibility NLP, are
-each built once as an ExaModel with the indicator binaries as
-parameters, together with one MadNLP solver. Each combination only sets
-the binaries' parameter values and the start point, and restarts that
-solver with the remaining time as its `max_wall_time`. The models' rows
-never change, so every disjunct must be empty: write each disjunct row
-as a global row gated by its indicator binary (e.g.
+`SubproblemMethod` value for an `nlp_solver` that is an
+`ExaModels.Optimizer` (needs `using ExaModels`). The NLP, and with
+[`UseNLPF`](@ref) its feasibility NLP, are each built once as an ExaModel
+with the indicator binaries as parameters; each combination only sets the
+binaries' parameter values and the start point. The optimizer's solver
+function is then called on that model. When it is `MadNLP.madnlp`
+(versions 0.10.3 to 0.11), one MadNLP solver per model is kept and
+restarted instead, with the remaining time as its `max_wall_time`; with
+any other solver `MOI.TimeLimitSec` is checked between NLP solves. The
+models' rows never change, so every disjunct must be empty: write each
+disjunct row as a global row gated by its indicator binary (e.g.
 `g(x) - M (1 - z) <= 0`).
 """
 struct ExaModelSubproblems end
