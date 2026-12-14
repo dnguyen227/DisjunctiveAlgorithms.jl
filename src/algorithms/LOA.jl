@@ -272,7 +272,7 @@ function _optimize!(algorithm::LOA, model::Optimizer)
     method = MOI.get(algorithm, SubproblemMethod())
     _check_inner_support(method, model, problem)
     master = _build_master(model, problem)
-    subproblem = _build_subproblem(method, model, problem)
+    subproblem = build_subproblem(method, model, problem)
     taylor_cache = _Linearizer()
     sense = problem.sense
     overall_time_limit = t_start + something(model.time_limit_sec, Inf)
@@ -339,7 +339,7 @@ function _optimize!(algorithm::LOA, model::Optimizer)
             for i in eachindex(cover)) || break
         _exclude_combination(covering_algorithm, covering_model, combination)
         t_nlp = time()
-        result = _solve_nlp(method, model, problem, subproblem,
+        result = solve_nlp(method, model, problem, subproblem,
             combination, warm_start(); time_limit = loop_time_limit)
         model.nlp_time += time() - t_nlp
         model.num_nlp_solves += 1

@@ -170,8 +170,8 @@ function test_exa_model_subproblems()
     @test value(y) ≈ 1.0 atol = 1e-4
     optimizer = unsafe_backend(model)
     problem = DA._build_problem(optimizer)
-    sub = DA._build_subproblem(method, optimizer, problem)
-    reference = DA._build_subproblem(nothing, optimizer, problem)
+    sub = DA.build_subproblem(method, optimizer, problem)
+    reference = DA.build_subproblem(nothing, optimizer, problem)
     combinations = _all_combinations(problem)
     results = DA._solve_nlps(method, optimizer, problem, sub, combinations,
         nothing)
@@ -224,10 +224,10 @@ function test_exa_model_subproblems_any_solver()
     @test objective_value(model) ≈ 1.0 atol = 1e-4
     optimizer = unsafe_backend(model)
     problem = DA._build_problem(optimizer)
-    sub = DA._build_subproblem(method, optimizer, problem)
+    sub = DA.build_subproblem(method, optimizer, problem)
     @test sub.madnlp === nothing
     @test sub.optimality.madnlp_solver === nothing
-    reference = DA._build_subproblem(nothing, optimizer, problem)
+    reference = DA.build_subproblem(nothing, optimizer, problem)
     combinations = _all_combinations(problem)
     results = DA._solve_nlps(method, optimizer, problem, sub, combinations,
         nothing)
@@ -242,9 +242,9 @@ function test_exa_model_subproblems_any_solver()
         DA.SubproblemMethod() => method)
     optimize!(model)
     optimizer = unsafe_backend(model)
-    sub = DA._build_subproblem(method, optimizer,
+    sub = DA.build_subproblem(method, optimizer,
         DA._build_problem(optimizer))
-    @test sub.madnlp === MadNLP
+    @test sub.madnlp === parentmodule(MadNLP.madnlp)
     @test sub.optimality.madnlp_solver isa MadNLP.MadNLPSolver
 end
 
@@ -257,7 +257,7 @@ function test_exa_model_subproblems_restart()
     optimize!(model)
     optimizer = unsafe_backend(model)
     problem = DA._build_problem(optimizer)
-    sub = DA._build_subproblem(method, optimizer, problem)
+    sub = DA.build_subproblem(method, optimizer, problem)
     combinations = _all_combinations(problem)
     forward = DA._solve_nlps(method, optimizer, problem, sub, combinations,
         nothing)
@@ -269,11 +269,11 @@ function test_exa_model_subproblems_restart()
         f.feasible && @test f.objective == b.objective
     end
     solved = forward[findfirst(r -> r.feasible, forward)]
-    timed_out = DA._solve_nlp(method, optimizer, problem, sub,
+    timed_out = DA.solve_nlp(method, optimizer, problem, sub,
         solved.combination, nothing; time_limit = time() - 1.0)
     @test !timed_out.feasible
     @test timed_out.status != MOI.LOCALLY_SOLVED
-    again = DA._solve_nlp(method, optimizer, problem, sub,
+    again = DA.solve_nlp(method, optimizer, problem, sub,
         solved.combination, nothing)
     @test again.feasible
     @test again.objective == solved.objective
@@ -1260,20 +1260,20 @@ struct _RecordingSubproblems
     log::Vector{Symbol}
 end
 
-DA._check_nlp_support(m::_RecordingSubproblems, ::DA.Optimizer,
+DA.check_nlp_support(m::_RecordingSubproblems, ::DA.Optimizer,
     ::DA._Problem) = push!(m.log, :check)
 
-function DA._build_subproblem(m::_RecordingSubproblems, model::DA.Optimizer,
+function DA.build_subproblem(m::_RecordingSubproblems, model::DA.Optimizer,
     problem::DA._Problem)
     push!(m.log, :build)
-    return DA._build_subproblem(nothing, model, problem)
+    return DA.build_subproblem(nothing, model, problem)
 end
 
-function DA._solve_nlp(m::_RecordingSubproblems, model::DA.Optimizer,
+function DA.solve_nlp(m::_RecordingSubproblems, model::DA.Optimizer,
     problem::DA._Problem, sub, combination, warm_start;
     time_limit::Float64 = Inf)
     push!(m.log, :solve)
-    return DA._solve_nlp(nothing, model, problem, sub, combination,
+    return DA.solve_nlp(nothing, model, problem, sub, combination,
         warm_start; time_limit)
 end
 
@@ -1295,7 +1295,7 @@ function test_subproblem_method_dispatch()
     @test MOI.get(unsafe_backend(model), DA.SubproblemMethod()) === method
 end
 
-# A subproblem method without its own `_check_nlp_support` brings its
+# A subproblem method without its own `check_nlp_support` brings its
 # own solver, so the nlp_solver check is skipped; HiGHS as the
 # nlp_solver would reject the quadratic disjunct row.
 struct _UncheckedSubproblems end

@@ -2,8 +2,8 @@
 #                          NLP SUBPROBLEM
 ################################################################################
 # The MOI subproblem path dispatches on the `SubproblemMethod` value
-# `nothing`; a method object routes `_build_subproblem`/`_solve_nlp`
-# to its own construction (see the `SubproblemMethod` docstring).
+# `nothing`; a method object routes `build_subproblem`/`solve_nlp` to
+# its own construction (see the `SubproblemMethod` docstring).
 # Built once; each iteration overwrites the binary fixes in place
 # and swaps the active disjuncts' rows. No big-M anywhere.
 struct _Subproblem
@@ -82,7 +82,22 @@ function _fix_combination(
     return rows
 end
 
-function _build_subproblem(::Nothing, model::Optimizer, problem::_Problem)
+"""
+    build_subproblem(
+        method,
+        model::Optimizer,
+        problem::_Problem
+        )
+
+Build the NLP subproblem of `problem` once per `optimize!`, as the
+[`SubproblemMethod`](@ref) value `method` prescribes. The returned object
+is passed to [`solve_nlp`](@ref) for every combination; its type is the
+method's own. The default method `nothing` builds one MOI model from
+`model`'s `nlp_solver`.
+"""
+function build_subproblem end
+
+function build_subproblem(::Nothing, model::Optimizer, problem::_Problem)
     nlp = _instantiate(model.nlp_solver)
     variable_map, fixes = _add_copy(nlp, model, problem)
     MOI.set(nlp, MOI.ObjectiveSense(), problem.sense)
@@ -109,11 +124,39 @@ function _extract_point(
         for vi in problem.variables)
 end
 
+"""
+    solve_nlp(
+        method,
+        model::Optimizer,
+        problem::_Problem,
+        subproblem,
+        combination::AbstractDict,
+        warm_start;
+        [time_limit::Float64 = Inf]
+        )::NamedTuple
+
+Solve the NLP `subproblem` built by [`build_subproblem`](@ref) with the
+indicator binaries fixed to `combination` (binary => `Bool`), starting
+from `warm_start`: a point keyed by `model`'s variable indices, or
+`nothing`.
+
+## Keyword Arguments
+- `time_limit::Float64`: Deadline on the `time()` clock (not a duration);
+  `Inf` for none.
+
+## Returns
+- `NamedTuple`: `(; combination, point, objective, feasible, status)`.
+  `point` is keyed by `model`'s variable indices, or `nothing` when the
+  NLP gave no point; `objective` is `Inf` unless `feasible`; `status` is
+  the NLP's `MOI.TerminationStatusCode`.
+"""
+function solve_nlp end
+
 # Solve the NLP at a fixed combination: overwrite the binary fixes,
 # swap the active disjuncts' rows, and optimize. If infeasible, fall
 # through to NLPF (a slacked version that always solves) so the master
 # still gets a linearization site, not just a no-good cut.
-function _solve_nlp(
+function solve_nlp(
     ::Nothing,
     model::Optimizer,
     problem::_Problem,
@@ -156,7 +199,7 @@ function _solve_nlps(
     warm_start;
     time_limit::Float64 = Inf
     )
-    return [_solve_nlp(method, model, problem, sub, combination, warm_start;
+    return [solve_nlp(method, model, problem, sub, combination, warm_start;
         time_limit) for combination in combinations]
 end
 

@@ -307,13 +307,27 @@ function _check_inner_support(method, model::Optimizer, problem::_Problem)
     mip = _instantiate(model.mip_solver)
     _check_support(mip, "mip_solver", "master problem",
         _master_constraint_types(model, problem))
-    _check_nlp_support(method, model, problem)
+    check_nlp_support(method, model, problem)
     return
 end
 
-_check_nlp_support(method, ::Optimizer, ::_Problem) = nothing
+"""
+    check_nlp_support(
+        method,
+        model::Optimizer,
+        problem::_Problem
+        )::Nothing
 
-function _check_nlp_support(::Nothing, model::Optimizer, problem::_Problem)
+Throw an error before the first LOA iteration when the
+[`SubproblemMethod`](@ref) value `method` cannot solve the NLP subproblems
+of `problem` with `model`'s `nlp_solver`. The default method `nothing`
+checks that the `nlp_solver` supports every constraint type and the
+objective the NLP subproblems need. Other methods pass unless they extend
+this function.
+"""
+check_nlp_support(method, ::Optimizer, ::_Problem) = nothing
+
+function check_nlp_support(::Nothing, model::Optimizer, problem::_Problem)
     nlp = _instantiate(model.nlp_solver)
     _check_support(nlp, "nlp_solver", "NLP subproblems",
         _nlp_constraint_types(model, problem))

@@ -32,12 +32,12 @@ struct _ExaSubproblem
     madnlp::Union{Module, Nothing}
 end
 
-function DA._check_nlp_support(
+function DA.check_nlp_support(
     ::DA.ExaModelSubproblems,
     model::DA.Optimizer,
     problem::DA._Problem
     )
-    DA._check_nlp_support(nothing, model, problem)
+    DA.check_nlp_support(nothing, model, problem)
     MOI.instantiate(model.nlp_solver) isa _exa_moi().Optimizer || error(
         "`ExaModelSubproblems` needs an `ExaModels.Optimizer` as the " *
         "`nlp_solver`.")
@@ -51,21 +51,29 @@ end
 
 # Why MadNLP has its own path: a solver function such as `madnlp` builds
 # a new solver on every call. Keeping one solver per model needs a way to
-# restart it for a new combination, and MadNLP has none: its re-solve
-# (`solve!` on a solved solver) keeps the previous combination's duals,
-# slacks and scaling, and it does not implement SolverCore's `reset!`.
-# `_reset_solver` does that restart through MadNLP's internal fields, so it
-# is limited to the versions it was checked on. MadNLP is recognized by
-# name rather than imported, so the extension needs no MadNLP dependency;
-# any other solver function is called afresh per combination.
+# restart it for a new combination: a re-solve (`solve!` on a solved
+# solver) keeps the previous combination's duals, slacks and scaling.
+# MadNLP versions with `reset!(::MadNLPSolver)` (madsuite-org/MadNLP.jl
+# #775) restart it themselves; for the earlier versions `_reset_solver`
+# does it through MadNLP's internal fields, so only on the versions it was
+# checked on. MadNLP is recognized by name rather than imported, so the
+# extension needs no MadNLP dependency; any other solver function is
+# called afresh per combination.
 _resettable_madnlp(version) = v"0.10.3" <= version < v"0.12"
 
-# The MadNLP module when `solver_function` is its `madnlp`
+# Whether MadNLP restarts its own solver
+_has_reset(madnlp::Module) = isdefined(madnlp, :reset!) &&
+    hasmethod(madnlp.reset!, Tuple{madnlp.MadNLPSolver})
+
+# The module defining `madnlp` when `solver_function` is it: MadNLP, or
+# MadNLPCore from MadNLP 0.12, which MadNLP re-exports
 function _madnlp_module(solver_function)
     madnlp = parentmodule(solver_function)
-    nameof(madnlp) == :MadNLP && isdefined(madnlp, :madnlp) &&
-        solver_function === madnlp.madnlp || return nothing
-    _resettable_madnlp(pkgversion(madnlp)) && return madnlp
+    nameof(madnlp) in (:MadNLP, :MadNLPCore) &&
+        isdefined(madnlp, :madnlp) && solver_function === madnlp.madnlp ||
+        return nothing
+    (_has_reset(madnlp) || _resettable_madnlp(pkgversion(madnlp))) &&
+        return madnlp
     @warn "MadNLP $(pkgversion(madnlp)) is not one whose solver " *
         "`ExaModelSubproblems` can reset; a new MadNLP solver is built " *
         "for every NLP." maxlog = 1
@@ -99,7 +107,7 @@ function _exa_copy(source, variable_map, problem::DA._Problem, wrapper, madnlp)
         Array(exa_model.meta.x0), Array(exa_model.θ), wall_time)
 end
 
-function DA._build_subproblem(
+function DA.build_subproblem(
     ::DA.ExaModelSubproblems,
     model::DA.Optimizer,
     problem::DA._Problem
@@ -140,8 +148,10 @@ end
 # Return a solved MadNLPSolver to its INITIAL state, so that `solve!`
 # runs `initialize!` again: x0, bounds, slacks, multipliers and scaling
 # are recomputed from the model; the KKT system and the linear solver's
-# analysis are reused (MadNLP internals, see `_resettable_madnlp`)
+# analysis are reused. MadNLP's own `reset!` when it has one, else
+# through MadNLP internals (see `_resettable_madnlp`).
 function _reset_solver(solver, madnlp::Module)
+    _has_reset(madnlp) && return madnlp.reset!(solver)
     callback = solver.cb
     callback.obj_scale[] = 1.0
     fill!(callback.con_scale, 1.0)
@@ -204,7 +214,7 @@ function _point(exa_copy::_ExaCopy, result, problem::DA._Problem, combination)
         for vi in problem.variables)
 end
 
-function DA._solve_nlp(
+function DA.solve_nlp(
     ::DA.ExaModelSubproblems,
     model::DA.Optimizer,
     problem::DA._Problem,
